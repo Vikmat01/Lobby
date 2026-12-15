@@ -19,10 +19,44 @@ const PROGRAM_DATA = process.env.ProgramData || 'C:\\ProgramData';
 const MANIFEST_DIR = path.join(PROGRAM_DATA, 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
 
 // ---------- local install manifests ----------
+const previewLog = process.env.LOCALAPPDATA &&
+  path.join(process.env.LOCALAPPDATA, 'com.epicgames.eglv2', 'installations.jsonl');
+
+function scanPreview(out) {
+  if (!previewLog) return;
+  let data;
+  try { data = fs.readFileSync(previewLog, 'utf8'); } catch { return; }
+  // The header's entries count can be stale. Later events supersede earlier ones.
+  const latest = new Map();
+  for (const line of data.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const row = JSON.parse(line.trim());
+      if (typeof row?.installationId === 'string' && row.installationId)
+        latest.set(row.installationId, row);
+    } catch { /* The launcher may still be writing the last line. */ }
+  }
+  for (const row of latest.values()) {
+    const { artifactId: appName, dir, namespace, itemId, launchExecutable } = row;
+    if (![appName, dir, namespace, itemId].every(v => typeof v === 'string' && v)) continue;
+    if (namespace === 'ue' || /^UE_/i.test(appName) || typeof row.complete !== 'boolean') continue;
+    if (row.deleted || row.removed || !path.isAbsolute(dir) || !fs.existsSync(dir)) continue;
+    const prev = Object.hasOwn(out, appName) ? out[appName] : null;
+    if (prev?.complete && !row.complete) continue;
+    const exe = typeof launchExecutable === 'string' && launchExecutable
+      ? path.resolve(dir, launchExecutable) : null;
+    out[appName] = {
+      appName, name: prev?.name || path.basename(dir) || appName,
+      namespace, catalogItemId: itemId, installDir: dir, exe,
+      size: prev?.size || 0, complete: row.complete,
+    };
+  }
+}
+
 function scanInstalled() {
   const out = {};
   let files = [];
-  try { files = fs.readdirSync(MANIFEST_DIR).filter((f) => f.toLowerCase().endsWith('.item')); } catch { return out; }
+  try { files = fs.readdirSync(MANIFEST_DIR).filter((f) => f.toLowerCase().endsWith('.item')); } catch { /* Preview may have no legacy manifests. */ }
   for (const f of files) {
     let m;
     try { m = JSON.parse(fs.readFileSync(path.join(MANIFEST_DIR, f), 'utf8')); } catch { continue; }
@@ -41,10 +75,12 @@ function scanInstalled() {
       complete: !m.bIsIncompleteInstall,
     };
   }
+  scanPreview(out);
   return out;
 }
 
-const launcherInstalled = () => IS_WIN && fs.existsSync(path.join(PROGRAM_DATA, 'Epic', 'EpicGamesLauncher'));
+const launcherInstalled = () => IS_WIN && (fs.existsSync(path.join(PROGRAM_DATA, 'Epic', 'EpicGamesLauncher')) ||
+  !!(previewLog && fs.existsSync(previewLog)));
 
 // ---------- auth ----------
 async function oauth(form) {
