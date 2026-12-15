@@ -1,0 +1,41 @@
+name: Release Lobby
+on:
+  push:
+    branches: [main]
+    paths: [app/package.json, .github/workflows/release.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency: lobby-release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: check
+        name: Check release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash build/release.sh check
+      - name: Test and build Windows installer
+        if: steps.check.outputs.publish == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test test/*.test.js
+          bash build/release.sh build
+      - name: Verify and publish release
+        if: steps.check.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash build/release.sh publish
