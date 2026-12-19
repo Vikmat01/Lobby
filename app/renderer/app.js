@@ -468,8 +468,9 @@ function markUnder() {
 // =====================================================================
 // input: gamepad, keyboard, mouse
 // =====================================================================
-function press(btn) {
-  hideCursor();
+function press(btn, { mouse = false } = {}) {
+  if (mouse) showCursor();
+  else hideCursor();
   const layer = topLayer();
   const f = S.focused && S.focused.isConnected ? S.focused : null;
   if (layer && layer.handle && layer.handle(btn) === true) return;
@@ -562,11 +563,14 @@ addEventListener('mousemove', (e) => {
   const first = !lastMouse;
   lastMouse = [e.screenX, e.screenY];
   if (first) return;
+  showCursor();
+});
+function showCursor() {
   setInput('kb');
   document.body.classList.remove('no-cursor');
   clearTimeout(cursorTimer);
   cursorTimer = setTimeout(hideCursor, 3000);
-});
+}
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-nav]');
   if (!el || !scopeEls().includes(el)) {
@@ -664,7 +668,9 @@ function updateHints() {
   }
   bar.replaceChildren(
     h('span', { class: 'left', text: layer ? '' : S.input === 'kb' ? 'Q / E — разделы  ·  F11 — полный экран  ·  ПКМ — действия' : 'LB / RB — разделы  ·  F11 — полный экран' }),
-    ...list.filter(Boolean).map(([b, t]) => h('span', { class: 'h' }, glyph(b), t)),
+    ...list.filter(Boolean).map(([b, t]) => h('button', {
+      class: 'h', type: 'button', onclick: () => press(b, { mouse: true }),
+    }, glyph(b), t)),
   );
 }
 // button prompts follow whatever was used last: Xbox glyphs for the pad, keycaps for keyboard and mouse

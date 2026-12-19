@@ -240,6 +240,8 @@ button { font: inherit; color: inherit; }
 .gp-main { display: flex; flex-direction: column; gap: 18px; max-width: 980px; }
 .gp-main h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 72px; line-height: 1.03; color: #fff; }
 .gp-main .fit-title { height: 152px; }
+/* Leave room for descenders inside the clipped single- and two-line title. */
+.gp-main .fit-title > span { line-height: 1.28; }
 .gp-facts { display: flex; gap: 40px; margin: 10px 0 14px; }
 .fact { display: flex; flex-direction: column; gap: 6px; }
 .fact b { font-family: var(--display); font-size: 30px; font-weight: 800; color: #fff; }
@@ -322,7 +324,12 @@ button { font: inherit; color: inherit; }
   position: absolute; left: 0; right: 0; bottom: 0; height: 64px; padding: 0 64px; z-index: 20;
   display: flex; align-items: center; justify-content: flex-end; gap: 34px; background: rgba(0,0,0,0.92); font-size: 16px; color: var(--text-2);
 }
-#hints .h { display: flex; align-items: center; gap: 10px; }
+#hints .h {
+  display: flex; align-items: center; gap: 10px; flex: none; padding: 8px; margin: 0 -8px;
+  border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+}
+body:not(.no-cursor) #hints .h:hover { background: rgba(255,255,255,0.12); color: #fff; }
+#hints .h:active { transform: scale(0.96); }
 .gb { min-width: 30px; height: 30px; border-radius: 50%; color: var(--bg); font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
 .gb.A { background: #4CAF6A; } .gb.B { background: #D9534F; } .gb.X { background: #4A8FE0; } .gb.Y { background: #E8C547; }
 .gb.sys { border-radius: 8px; padding: 0 10px; background: #3D3D3D; color: #fff; font-size: 14px; font-weight: 700; }
