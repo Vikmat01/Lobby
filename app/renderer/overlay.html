@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Lobby · В игре</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+<aside>
+  <header><img src="../icon.png" alt="">Lobby<span id="battery"></span><time></time></header>
+  <h1></h1>
+  <div class="session"><i></i><span id="elapsed"></span> · <span id="total"></span></div>
+  <main>
+    <button id="resume"><svg viewBox="0 0 24 24"><path d="M6 4 20 12 6 20Z"/></svg>Вернуться в игру</button>
+    <button id="volume">
+      <span><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19"/></svg>Громкость<b></b></span>
+      <progress max="100" value="0"></progress>
+    </button>
+    <button id="bro">
+      <span><svg viewBox="0 0 24 24"><path d="M13 2 4 14H11L10 22 20 9H12Z"/></svg>Game Bro<b></b></span>
+      <progress max="100" value="0"></progress>
+    </button>
+    <button id="ach"><span><svg viewBox="0 0 24 24"><path d="M6 3H18V9A6 6 0 0 1 6 9ZM6 5H2Q2 12 7 12M18 5H22Q22 12 17 12M12 15V21M7 21H17"/></svg>Достижения<b></b></span></button>
+    <button id="music"><span><svg viewBox="0 0 24 24"><path d="M8 18V5L20 3V16M8 18A3 3 0 1 1 2 18A3 3 0 1 1 8 18M20 16A3 3 0 1 1 14 16A3 3 0 1 1 20 16"/></svg>Музыка<b>›</b></span></button>
+    <button id="exit"><svg viewBox="0 0 24 24"><path d="M10 3H4V21H10M9 12H21M16 7L21 12 16 17"/></svg>Завершить игру</button>
+    <button id="back"><kbd>Esc</kbd> Назад</button>
+  </main>
+  <section hidden>
+    <h2></h2>
+    <div id="info"></div>
+    <div id="controls"></div>
+  </section>
+</aside>
+<script src="overlay.js"></script>
+</body></html>

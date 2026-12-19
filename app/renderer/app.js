@@ -218,7 +218,7 @@ function placeholder(g) {
 }
 
 // =====================================================================
-// hero background (home)
+// hero background (home and library)
 // =====================================================================
 let heroToken = 0;
 function setHeroArt(urls) {
@@ -229,6 +229,8 @@ function setHeroArt(urls) {
     const cur = a.classList.contains('on') ? a : b;
     const nxt = cur === a ? b : a;
     if (!u) { cur.classList.remove('on'); nxt.classList.remove('on'); return; }
+    if (cur.classList.contains('on') && cur.dataset.url === u) return;
+    nxt.dataset.url = u;
     nxt.style.backgroundImage = `url("${u.replace(/"/g, '%22')}")`;
     nxt.classList.add('on'); cur.classList.remove('on');
   };
@@ -241,6 +243,55 @@ function setHeroArt(urls) {
 // =====================================================================
 const layers = [];
 const rowMemory = new Map();
+
+// The art drifts opposite the pointer or focused control. Only the image moves,
+// leaving controls and hit areas fixed while backgrounds crossfade.
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let motionFrame = 0, previewTimer = 0;
+function configureParallax() {
+  const enabled = S.settings.parallax !== false && !reducedMotion.matches;
+  document.documentElement.classList.toggle('parallax', enabled);
+  if (!enabled) {
+    cancelAnimationFrame(motionFrame);
+    clearTimeout(previewTimer);
+    document.querySelectorAll('.hero-img, .gp-bg').forEach(image => image.style.removeProperty('translate'));
+    if (isLibTab()) setHeroArt(null);
+  } else if (S.focused) followSelection(S.focused);
+}
+reducedMotion.addEventListener('change', configureParallax);
+
+function drift(x, y) {
+  if (!document.documentElement.classList.contains('parallax')) return;
+  const layer = topLayer();
+  if (layer ? layer.kind !== 'game' : S.tab !== 'home' && !isLibTab()) return;
+  cancelAnimationFrame(motionFrame);
+  motionFrame = requestAnimationFrame(() => {
+    if (layer !== topLayer()) return;
+    const source = layer ? layer.el.querySelectorAll('.gp-bg') : document.querySelectorAll('.hero-img');
+    const shift = (pos, size) => Math.max(-2, Math.min(2, 2 - 4 * pos / size)).toFixed(2) + '%';
+    const offset = shift(x, innerWidth) + ' ' + shift(y, innerHeight);
+    for (const image of source) image.style.translate = offset;
+  });
+}
+
+function followSelection(el) {
+  if (!document.documentElement.classList.contains('parallax')) return;
+  if (!topLayer() && isLibTab()) {
+    clearTimeout(previewTimer);
+    const game = byId(el.dataset.preview);
+    if (!game) setHeroArt(null);
+    else {
+      // Avoid loading every hero when quickly scanning a row.
+      ++heroToken;
+      previewTimer = setTimeout(() => {
+        if (el === S.focused && isLibTab()) setHeroArt(game.art.hero);
+      }, 130);
+    }
+  }
+  if (topLayer() && topLayer().kind !== 'game') return;
+  const rect = el.getBoundingClientRect();
+  drift(rect.left + rect.width / 2, rect.top + rect.height / 2);
+}
 
 function scopeEls() {
   if (layers.length) return [...layers[layers.length - 1].el.querySelectorAll('[data-nav]')];
@@ -256,6 +307,7 @@ function focus(el, { scroll = true } = {}) {
   if (el.dataset.row) rowMemory.set(rowKey(el), el);
   if (scroll) reveal(el);
   if (el._focus) el._focus();
+  followSelection(el);
   updateHints();
 }
 const rowKey = (el) => `${layers.length}:${el.dataset.row}`;
@@ -563,6 +615,7 @@ addEventListener('mousemove', (e) => {
   const first = !lastMouse;
   lastMouse = [e.screenX, e.screenY];
   if (first) return;
+  drift(e.clientX, e.clientY);
   showCursor();
 });
 function showCursor() {
@@ -807,7 +860,7 @@ function gameTile(g, kind, row, extra = {}) {
     class: `tile ${kind}`, nav: row || true, 'aria-label': g.name,
     act: () => openGame(g.id),
     alt: () => gameMenu(g.id),
-    onfocus: extra.onfocus,
+    onfocus: extra.onfocus, 'data-preview': extra.preview,
   }, ...kids);
 }
 
@@ -1045,7 +1098,7 @@ function renderLibrary() {
   }
   for (const g of list) {
     grid.append(h('div', { class: 'gcell' },
-      gameTile(g, 'cover', null),
+      gameTile(g, 'cover', null, { preview: g.id }),
       h('span', { class: 'cap', text: g.name }),
       h('span', { class: 'cap2' }, g.minutes ? fmtTime(g.minutes) : g.installed ? 'не запускалась' : 'не установлена',
         g.ach && g.ach.u ? h('span', { class: `cap-ach${g.ach.u === g.ach.t ? ' full' : ''}` }, I.trophy(), `${Math.floor((g.ach.u / g.ach.t) * 100)}%`) : null)));
@@ -1079,7 +1132,9 @@ function cycleFilter() {
 
 const isLibTab = () => !['home', 'trophies', 'friends'].includes(S.tab);
 function setTab(id) {
+  clearTimeout(previewTimer);
   S.tab = id;
+  $('#hero-art').classList.toggle('library-art', isLibTab());
   renderTabs();
   $('#view-home').hidden = id !== 'home';
   $('#view-library').hidden = id === 'home' || id === 'trophies' || id === 'friends';
@@ -2451,6 +2506,7 @@ function openSettings() {
   const layer = { el: root, kind: 'settings', hints: [['A', 'Изменить'], ['B', 'Закрыть']] };
   const set = async (patch, resync) => {
     S.settings = await api.setSettings(patch);
+    if ('parallax' in patch) configureParallax();
     applyCosmetics();
     layer.refresh();
     if (resync) doSync();
@@ -2539,6 +2595,7 @@ function openSettings() {
         const v = await ambientBox();
         if (v) { await set({ ambient: v }); sound('toggle'); }
       }),
+      row('parallax', 'Параллакс фона', reducedMotion.matches ? 'Движение отключено в настройках системы' : 'Фон плавно смещается при движении мыши и выборе игр', tog(st.parallax), () => set({ parallax: !st.parallax })),
       row('focusfx', 'Эффект выбора', 'Как подсвечивается выбранная игра', FOCUS_FX.find((x) => x.id === chosen(FOCUS_FX, 'focusFx', 'glow')).name, async () => {
         const v = await focusBox();
         if (v) { await set({ focusFx: v }); sound('toggle'); }
@@ -2549,6 +2606,7 @@ function openSettings() {
       row('full', 'Полноэкранный режим', 'Можно переключать клавишей F11', tog(st.fullscreen), () => set({ fullscreen: !st.fullscreen })),
       row('min', 'Сворачивать при запуске игры', 'Lobby вернётся, когда игра закроется', tog(st.minimizeOnLaunch), () => set({ minimizeOnLaunch: !st.minimizeOnLaunch })),
       row('auto', 'Запускать вместе с Windows', 'Стартует в фоне, без окна', tog(st.autostart), () => set({ autostart: !st.autostart })),
+      row('overlay', 'Оверлей в игре', 'Shift + F1 или кнопка Xbox во время игры · Windows', tog(st.overlay), () => set({ overlay: !st.overlay })),
       row('guide', 'Кнопка Xbox открывает Lobby', 'Отключи в Windows: Параметры → Игры → Xbox Game Bar → кнопка контроллера', tog(st.guideButton), () => set({ guideButton: !st.guideButton })),
       row('bg', 'Работать в фоне', 'Закрытие окна убирает Lobby в трей, а не выключает', tog(st.background), () => set({ background: !st.background })),
       h('div', { class: 'group-label', text: 'Телефон' }),
@@ -2854,6 +2912,7 @@ function showRunning(gameId) {
 }
 
 // Guide button: from the background it brings Lobby up; inside Lobby it goes back to the home screen
+api.onOverlayError(toast);
 api.onGuide((d) => {
   setInput('pad');
   hideCursor();
@@ -2904,6 +2963,7 @@ api.onSession((d) => {
 // =====================================================================
 async function boot() {
   S.settings = await api.getSettings();
+  configureParallax();
   applyAccent();
   fit();
   applyAccent();

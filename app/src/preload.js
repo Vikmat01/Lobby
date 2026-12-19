@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('api', {
   epicLoginPage: call('epic:loginPage'),
   epicLogout: call('epic:logout'),
   guideStatus: call('app:guideStatus'),
+  onOverlayError: (fn) => ipcRenderer.on('overlay-error', (_e, message) => fn(message)),
   onGuide: (fn) => ipcRenderer.on('guide', (_e, d) => fn(d)),
   achGame: call('ach:game'),
   achAll: call('ach:all'),

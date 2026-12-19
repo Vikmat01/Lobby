@@ -235,6 +235,12 @@ button { font: inherit; color: inherit; }
 .gp { position: absolute; inset: 0; background: var(--bg); }
 .gp-bg { position: absolute; inset: 0; background-size: cover; background-position: center top; opacity: 0; transition: opacity 400ms; }
 .gp-bg.on { opacity: 1; }
+.parallax .hero-img, .parallax .gp-bg {
+  inset: -2.5%;
+  transition: opacity 520ms ease, translate 450ms cubic-bezier(.15,.7,.25,1);
+}
+#hero-art.library-art { opacity: .32; }
+#stage.overlay-open #hero-art.library-art { opacity: .12; }
 .gp-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg) 0%, rgba(0,0,0,0.9) 35%, rgba(0,0,0,0.35) 70%, rgba(0,0,0,0.6) 100%), linear-gradient(180deg, rgba(0,0,0,0) 40%, var(--bg) 100%); }
 .gp-body { position: absolute; left: 64px; top: 150px; bottom: 100px; right: 64px; display: flex; justify-content: space-between; gap: 64px; }
 .gp-main { display: flex; flex-direction: column; gap: 18px; max-width: 980px; }

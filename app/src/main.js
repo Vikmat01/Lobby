@@ -38,8 +38,8 @@ const DEFAULTS = {
   steamKey: '', steamId: '', steamPath: '', accent: '#3FD1A9',
   fullscreen: true, minimizeOnLaunch: true, autostart: false,
   sfxVolume: 50, uiScale: 100, sgdbKey: '',
-  background: true, guideButton: true, autoUpdate: true, avatarFrame: 'auto',
-  avatarIcon: 'auto', title: 'auto', sfxPack: 'classic', ambient: 'none', focusFx: 'glow', launchFx: true,
+  background: true, guideButton: true, overlay: true, autoUpdate: true, avatarFrame: 'auto',
+  avatarIcon: 'auto', title: 'auto', sfxPack: 'classic', ambient: 'none', parallax: true, focusFx: 'glow', launchFx: true,
   remote: false,
 };
 
@@ -350,6 +350,7 @@ function processRunning(imageName) {
 
 function endSession() {
   if (!session) return;
+  overlay.stop();
   clearInterval(session.timer);
   const s = session;
   session = null;
@@ -374,20 +375,22 @@ function endSession() {
   send('session', { state: 'ended', gameId: s.gameId, minutes, library: view() });
 }
 
-function startWatching(gameId, isRunning, waitMs) {
+function startWatching(gameId, isRunning, waitMs, target) {
   const created = Date.now();
-  session = { gameId, start: created, state: 'starting', misses: 0 };
+  const watched = { gameId, start: created, state: 'starting', misses: 0, target };
+  session = watched;
   send('session', { state: 'starting', gameId });
   session.timer = setInterval(async () => {
-    if (!session) return;
+    if (session !== watched) return;
     const running = await isRunning();
-    if (!session) return;
+    if (session !== watched) return;
     if (session.state === 'starting') {
       if (running) {
         session.state = 'running';
         session.start = Date.now();
         if (settings.minimizeOnLaunch && win) win.minimize();
         send('session', { state: 'running', gameId, since: session.start });
+        syncOverlay();
         trackAchievements(session);
       } else if (Date.now() - created > waitMs) {
         endSession();
@@ -478,7 +481,7 @@ async function trackAchievements(s) {
   if (!g || g.source !== 'steam' || !settings.steamKey) return;
   try {
     const d = await ach.forGame(g.appid, { force: true });
-    if (!d.total) return;
+    if (!d.total || session !== s) return;
     s.achBefore = new Set(d.items.filter((i) => i.unlocked).map((i) => i.id));
     s.achFresh = [];
     s.achTimer = setInterval(async () => {
@@ -509,7 +512,8 @@ async function launch(id) {
     if (!g.installed) return installGame(id);
     await shell.openExternal(`steam://rungameid/${g.appid}`);
     if (!steam.IS_WIN) { g.lastPlayed = Date.now(); saveLibrary(); return { ok: true }; }
-    startWatching(id, async () => (await steam.runningAppId()) === String(g.appid), 4 * 60000);
+    const dir = steamPath && steam.scanInstalled(steamPath)[g.appid]?.dir;
+    startWatching(id, async () => (await steam.runningAppId()) === String(g.appid), 4 * 60000, { dir });
     return { ok: true };
   }
 
@@ -518,7 +522,7 @@ async function launch(id) {
     await shell.openExternal(epic.launchUri(g));
     const exeName = g.exe ? path.basename(g.exe) : '';
     if (!exeName || !steam.IS_WIN) { g.lastPlayed = Date.now(); saveLibrary(); return { ok: true, untracked: !exeName }; }
-    startWatching(id, () => processRunning(exeName), 4 * 60000); // Epic may need to start up or update first
+    startWatching(id, () => processRunning(exeName), 4 * 60000, { exe: g.exe }); // Epic may need to start up or update first
     return { ok: true };
   }
 
@@ -544,7 +548,7 @@ async function launch(id) {
   } catch (e) { return { ok: false, error: e.message }; }
 
   if (!trackName || !steam.IS_WIN) { g.lastPlayed = Date.now(); saveLibrary(); return { ok: true, untracked: true }; }
-  startWatching(id, () => processRunning(trackName), 2 * 60000);
+  startWatching(id, () => processRunning(trackName), 2 * 60000, { exe: target, track: g.trackExe?.trim() });
   return { ok: true };
 }
 
@@ -910,6 +914,7 @@ ipcMain.handle('settings:set', (_e, patch) => {
   if ('fullscreen' in patch && win) win.setFullScreen(!!settings.fullscreen);
   if ('autostart' in patch && steam.IS_WIN) app.setLoginItemSettings({ openAtLogin: !!settings.autostart, args: ['--hidden'] });
   if ('background' in patch || 'guideButton' in patch) applyBackground();
+  if ('overlay' in patch) syncOverlay();
   if ('remote' in patch) applyRemote();
   if ('accent' in patch && remote.running()) remote.broadcast('theme', remoteTheme());
   return settings;
@@ -1000,7 +1005,34 @@ function summon() {
   if (settings.fullscreen && !win.isFullScreen()) win.setFullScreen(true);
 }
 
+const overlay = require('./overlay').create({
+  snapshot(s) {
+    const g = library.games[s.gameId];
+    const state = bro.view();
+    return {
+      name: g?.customName || g?.name || 'Игра', since: s.start,
+      minutes: g ? viewGame(g).minutes : 0, steam: g?.source === 'steam',
+      theme: remoteTheme(), level: state.level, fresh: s.achFresh?.length || 0,
+      tasks: [...state.challenges.filter(c => c.gameId === s.gameId), state.week].filter(Boolean),
+    };
+  },
+  async achievements(id) {
+    const result = await achForGame(id, false);
+    if (!result.data) return { error: result.error };
+    const { total, unlocked, items } = result.data;
+    const recent = items.filter(a => a.unlocked).sort((a, b) => b.time - a.time).slice(0, 4);
+    return { total, unlocked, recent: recent.map(a => a.name) };
+  },
+  onShortcutError: () => send('overlay-error', 'Shift + F1 уже занято или недоступно'),
+});
+
+function syncOverlay() {
+  if (steam.IS_WIN && settings.overlay && session?.state === 'running') overlay.start(session, session.target);
+  else overlay.stop();
+}
+
 function onGuide() {
+  if (overlay.toggle()) return;
   if (win && !win.isDestroyed() && win.isVisible() && win.isFocused() && !win.isMinimized()) send('guide', { home: true });
   else { summon(); send('guide', { summoned: true }); }
 }
@@ -1057,7 +1089,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => summon());
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; overlay.stop(); });
   app.whenReady().then(() => {
     if (settings.autostart && steam.IS_WIN) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); // re-point at Lobby.exe
     createWindow();
