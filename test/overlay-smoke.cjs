@@ -6,6 +6,7 @@ const windows = require('../app/src/overlay-windows');
 const guide = require('../app/src/guide');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+let overlayScale;
 let volume = 65, media = '', closed = 0, canClose = true;
 guide.batteries = () => [{ level: 2, wired: false }];
 guide.forceForeground = () => {};
@@ -18,6 +19,7 @@ windows.create = () => ({
 });
 const overlay = require('../app/src/overlay').create({
   snapshot: () => ({
+    overlayScale,
     name: canClose ? 'Mewgenics' : 'Long game title '.repeat(16),
     since: Date.now() - 42 * 60000, minutes: 946, steam: canClose,
     theme: { accent: '#baff78' }, level: 4, fresh: 0,
@@ -54,10 +56,19 @@ app.whenReady().then(async () => {
   overlay.start({ gameId: 'test' }, {});
   const { window, js, body, key, click } = await openPanel();
   assert.match(await body(), /42\/60/);
+  assert.ok(await js('document.querySelector("aside").getBoundingClientRect().width <= innerWidth * .3'));
+  const width = () => js('document.querySelector("aside").getBoundingClientRect().width');
+  const standard = await width();
+  for (overlayScale of [70, 150, 100]) {
+    await js('refresh()');
+    assert.ok(Math.abs(await width() - standard * overlayScale / 100) < 1);
+  }
   await key('Down');
   await key('Enter');
   await key('Right');
   assert.equal(volume, 70);
+  assert.equal(await js('getComputedStyle(document.activeElement).outlineStyle'), 'none');
+  assert.equal(await js('document.activeElement.style.getPropertyValue("--level")'), '70%');
   await key('Escape');
   await click('#bro');
   assert.match(await body(), /120 XP/);

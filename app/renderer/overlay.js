@@ -9,7 +9,10 @@ const seconds = () => Math.max(0, Math.floor((Date.now() - state.since) / 1000))
 function fit() {
   const panel = $('aside');
   panel.style.zoom = 1;
-  panel.style.zoom = Math.min(innerHeight / 850, innerWidth / 1250, innerHeight * .89 / panel.offsetHeight);
+  // Keep the tiles legible at 720p and limit their footprint on wide displays.
+  const base = Math.max(.8, Math.min(innerHeight / 1080, innerWidth / 1600));
+  const scale = base * (state?.overlayScale ?? 100) / 100;
+  panel.style.zoom = Math.min(scale, innerWidth * .9 / panel.offsetWidth, innerHeight * .89 / panel.offsetHeight);
 }
 addEventListener('resize', fit);
 document.fonts.ready.then(fit);
@@ -133,6 +136,7 @@ function displayVolume(level) {
     $('h2').textContent = level == null ? 'Звук недоступен' : 'Громкость · ' + level + '%';
     $('input').disabled = level == null;
     $('input').value = level || 0;
+    $('input').style.setProperty('--level', (level || 0) + '%');
   }
 }
 let change = 0;

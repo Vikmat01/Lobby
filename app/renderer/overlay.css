@@ -1,7 +1,7 @@
 html { background: transparent; }
 body {
   background: linear-gradient(90deg, #070911e8, #0c0e1888 38%, transparent 73%);
-  display: flex; align-items: center; padding-left: 5vw; color: white;
+  display: flex; align-items: center; padding-left: 3.5vw; color: white;
   font: 600 16px Inter, sans-serif; --accent: #baff78; --ink: #101610;
   transition: opacity 140ms;
 }
@@ -26,7 +26,7 @@ button, section {
 }
 button { min-width: 0; min-height: 65px; cursor: pointer; text-align: left; transition: transform .12s, background-color .12s; }
 button:hover:not(:disabled) { background-color: #353743; }
-button:focus, input:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
 button:active { transform: scale(.97); }
 button:disabled { opacity: .62; cursor: default; }
 button span { width: 100%; gap: 8px; }
@@ -49,5 +49,19 @@ p { line-height: 1.5; color: #e4e4ed; font-weight: 500; overflow-wrap: anywhere;
 #controls { display: grid; gap: 11px; margin-top: 20px; }
 #controls button { min-height: 48px; padding: 12px 15px; background: #ffffff13; }
 #controls button:hover { background: #ffffff25; }
-input { width: 100%; accent-color: var(--accent); margin: 14px 0; }
+input[type=range] {
+  appearance: none; width: 100%; height: 36px; margin: 4px 0;
+  background: transparent; cursor: pointer; outline: none;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 6px;
+  background: linear-gradient(to right, var(--accent) var(--level), #555766 var(--level));
+}
+input[type=range]::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 18px; margin-top: -6px;
+  border-radius: 50%; background: var(--accent);
+}
+input[type=range]:focus::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px #171924, 0 0 0 5px var(--accent);
+}
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

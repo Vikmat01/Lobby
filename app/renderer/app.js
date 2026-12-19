@@ -2607,6 +2607,14 @@ function openSettings() {
       row('min', 'Сворачивать при запуске игры', 'Lobby вернётся, когда игра закроется', tog(st.minimizeOnLaunch), () => set({ minimizeOnLaunch: !st.minimizeOnLaunch })),
       row('auto', 'Запускать вместе с Windows', 'Стартует в фоне, без окна', tog(st.autostart), () => set({ autostart: !st.autostart })),
       row('overlay', 'Оверлей в игре', 'Shift + F1 или кнопка Xbox во время игры · Windows', tog(st.overlay), () => set({ overlay: !st.overlay })),
+      row('overlayScale', 'Размер оверлея', 'Масштаб панели в игре', `${st.overlayScale ?? 100}%`, async () => {
+        const before = st.overlayScale ?? 100;
+        const v = await sliderBox({
+          title: 'Размер оверлея', note: '100% — стандартный размер. Масштаб самого Lobby не изменится.',
+          values: Array.from({ length: 17 }, (_, i) => 70 + i * 5), value: before, fmt: x => `${x}%`, mark: 100,
+        });
+        if (v != null && v !== before) await set({ overlayScale: v });
+      }),
       row('guide', 'Кнопка Xbox открывает Lobby', 'Отключи в Windows: Параметры → Игры → Xbox Game Bar → кнопка контроллера', tog(st.guideButton), () => set({ guideButton: !st.guideButton })),
       row('bg', 'Работать в фоне', 'Закрытие окна убирает Lobby в трей, а не выключает', tog(st.background), () => set({ background: !st.background })),
       h('div', { class: 'group-label', text: 'Телефон' }),

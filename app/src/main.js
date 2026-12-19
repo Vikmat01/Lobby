@@ -38,7 +38,7 @@ const DEFAULTS = {
   steamKey: '', steamId: '', steamPath: '', accent: '#3FD1A9',
   fullscreen: true, minimizeOnLaunch: true, autostart: false,
   sfxVolume: 50, uiScale: 100, sgdbKey: '',
-  background: true, guideButton: true, overlay: true, autoUpdate: true, avatarFrame: 'auto',
+  background: true, guideButton: true, overlay: true, overlayScale: 100, autoUpdate: true, avatarFrame: 'auto',
   avatarIcon: 'auto', title: 'auto', sfxPack: 'classic', ambient: 'none', parallax: true, focusFx: 'glow', launchFx: true,
   remote: false,
 };
@@ -1012,6 +1012,7 @@ const overlay = require('./overlay').create({
     return {
       name: g?.customName || g?.name || 'Игра', since: s.start,
       minutes: g ? viewGame(g).minutes : 0, steam: g?.source === 'steam',
+      overlayScale: settings.overlayScale,
       theme: remoteTheme(), level: state.level, fresh: s.achFresh?.length || 0,
       tasks: [...state.challenges.filter(c => c.gameId === s.gameId), state.week].filter(Boolean),
     };
