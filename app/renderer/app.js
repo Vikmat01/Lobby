@@ -268,7 +268,7 @@ function drift(x, y) {
   motionFrame = requestAnimationFrame(() => {
     if (layer !== topLayer()) return;
     const source = layer ? layer.el.querySelectorAll('.gp-bg') : document.querySelectorAll('.hero-img');
-    const shift = (pos, size) => Math.max(-2, Math.min(2, 2 - 4 * pos / size)).toFixed(2) + '%';
+    const shift = (pos, size) => Math.max(-1, Math.min(1, 1 - 2 * pos / size)).toFixed(2) + '%';
     const offset = shift(x, innerWidth) + ' ' + shift(y, innerHeight);
     for (const image of source) image.style.translate = offset;
   });
