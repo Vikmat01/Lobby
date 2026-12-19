@@ -818,3 +818,7 @@ html.acc-grad .lfx-bar > span { background-image: var(--accent-grad); }
 /* a window is open: pause every animation underneath it (see markUnder in app.js) */
 #stage.overlay-open > :not(#layers):not(#toasts):not(.lfx) *, #stage.overlay-open > :not(#layers):not(#toasts):not(.lfx) *::before, #stage.overlay-open > :not(#layers):not(#toasts):not(.lfx) *::after,
 .layer.under *, .layer.under *::before, .layer.under *::after { animation-play-state: paused !important; }
+
+.preview-layer { width: 100vw; height: 100vh; transform-origin: top left; transform: scale(calc(1 / var(--s))); }
+.overlay-preview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.preview-layer .menu.slider { left: auto; right: 3%; }

@@ -2320,7 +2320,7 @@ function menuBox(title, text, items) {
   pushLayer(layer);
 }
 // value picker: left/right (stick, d-pad, arrows, mouse drag) moves, A confirms, B cancels
-function sliderBox({ title, note, values, value, fmt, mark = null, onInput }) {
+function sliderBox({ title, note, values, value, fmt, mark = null, onInput, overlayPreview = false }) {
   return new Promise((resolve) => {
     let i = Math.max(0, values.indexOf(value));
     if (values.indexOf(value) < 0) i = values.reduce((b, v, k) => (Math.abs(v - value) < Math.abs(values[b] - value) ? k : b), 0);
@@ -2340,6 +2340,23 @@ function sliderBox({ title, note, values, value, fmt, mark = null, onInput }) {
         h('button', { class: 'btn primary', nav: 'slb', key: 'ok', act: () => finish(values[i]) }, 'Готово'),
         h('button', { class: 'btn', nav: 'slb', key: 'cancel', act: () => finish(null) }, 'Отмена')));
     const layer = { el: h('div', {}, h('div', { class: 'scrim' }), box), kind: 'slider', hints: [['A', 'Готово'], ['B', 'Отмена']] };
+    if (overlayPreview) {
+      const frame = h('iframe', { class: 'overlay-preview', src: 'overlay.html?preview',
+        inert: true, tabindex: -1, title: 'Предпросмотр оверлея' });
+      layer.el.classList.add('preview-layer');
+      layer.el.insertBefore(frame, box);
+      // The game overlay is independent of the launcher UI scale.
+      const layout = () => {
+        const widest = 490 * 1.5 * Math.max(.8, Math.min(innerHeight / 1080, innerWidth / 1600));
+        box.style.zoom = Math.min(S.scale, innerHeight / 600, Math.max(.4, (innerWidth * .91 - widest) / 720));
+      };
+      layout();
+      addEventListener('resize', layout);
+      layer.onClose = () => removeEventListener('resize', layout);
+      const preview = scale => frame.contentWindow.postMessage({ scale, accent: S.settings.accent || ACCENTS[0] }, '*');
+      frame.addEventListener('load', () => preview(values[i]));
+      onInput = scale => { preview(scale); sound('move'); };
+    }
     let done = false;
     const finish = (v) => { if (done) return; done = true; popLayer(layer); resolve(v); };
     const draw = () => {
@@ -2610,7 +2627,7 @@ function openSettings() {
       row('overlayScale', 'Размер оверлея', 'Масштаб панели в игре', `${st.overlayScale ?? 100}%`, async () => {
         const before = st.overlayScale ?? 100;
         const v = await sliderBox({
-          title: 'Размер оверлея', note: '100% — стандартный размер. Масштаб самого Lobby не изменится.',
+          title: 'Размер оверлея', overlayPreview: true, note: 'Слева — предпросмотр. Нажми «Готово», чтобы сохранить размер.',
           values: Array.from({ length: 17 }, (_, i) => 70 + i * 5), value: before, fmt: x => `${x}%`, mark: 100,
         });
         if (v != null && v !== before) await set({ overlayScale: v });

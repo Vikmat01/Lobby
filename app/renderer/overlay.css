@@ -1,5 +1,6 @@
 html { background: transparent; }
 body {
+  position: fixed; inset: 0; height: auto;
   background: linear-gradient(90deg, #070911e8, #0c0e1888 38%, transparent 73%);
   display: flex; align-items: center; padding-left: 3.5vw; color: white;
   font: 600 16px Inter, sans-serif; --accent: #baff78; --ink: #101610;

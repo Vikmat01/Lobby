@@ -51,7 +51,7 @@ function create({ snapshot, achievements, onShortcutError }) {
       ? screen.screenToDipPoint(game.point) : screen.getCursorScreenPoint());
     const w = new BrowserWindow({
       ...display.bounds, show: false, frame: false, transparent: true, backgroundColor: '#00000000',
-      resizable: false, skipTaskbar: true, hasShadow: false, fullscreenable: false,
+      resizable: false, skipTaskbar: true, hasShadow: false, fullscreenable: process.platform === 'win32',
       webPreferences: { preload: path.join(__dirname, 'overlay-preload.js'), sandbox: true, contextIsolation: true },
     });
     panel = w;
@@ -64,6 +64,14 @@ function create({ snapshot, achievements, onShortcutError }) {
     w.webContents.once('render-process-gone', () => { if (!w.isDestroyed()) w.destroy(); });
     w.once('ready-to-show', () => {
       if (panel !== w || w.closing) return;
+      // Windows can constrain a frameless window to the work area (above the taskbar).
+      if (process.platform === 'win32') {
+        w.setBounds(display.bounds);
+        const actual = w.getContentBounds();
+        if (Object.keys(display.bounds).some(key => actual[key] !== display.bounds[key])) {
+          w.setFullScreen(true);
+        }
+      }
       w.show();
       guide.forceForeground(w);
       w.focus();

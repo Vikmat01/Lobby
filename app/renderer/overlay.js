@@ -1,6 +1,6 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
-const action = window.overlay.action;
+const action = window.overlay?.action;
 const controls = $('#controls');
 let state, achievements, volume = null, page = '', padMode = false;
 const mins = n => n >= 60 ? Math.floor(n / 60) + ' ч ' + n % 60 + ' мин' : n + ' мин';
@@ -215,7 +215,7 @@ function poll(t) {
   requestAnimationFrame(poll);
 }
 
-window.overlay.onHide(() => document.body.classList.add('closing'));
+window.overlay?.onHide(() => document.body.classList.add('closing'));
 $('#resume').onclick = $('#back').onclick = back;
 for (const id of ['volume', 'ach', 'music', 'bro', 'exit']) $('#' + id).onclick = () => show(id);
 async function refresh() {
@@ -240,13 +240,28 @@ async function loadAchievements() {
   $('#ach b').textContent = achievements.total ? achievements.unlocked + '/' + achievements.total : '—';
   if (page === 'ach') details();
 }
-refresh().then(() => {
-  $('#resume').focus();
-  prompts(!!state?.pads.length);
-  adjust();
-  loadAchievements();
-  requestAnimationFrame(poll);
-  setInterval(tick, 1000);
-  setInterval(refresh, 15000);
-  setInterval(loadAchievements, 60000);
-});
+if (window.parent !== window && location.search === '?preview') {
+  document.body.inert = true;
+  $('h1').textContent = 'HUMANKIND™';
+  state = { since: Date.now() - 12 * 60000, minutes: 108, tasks: [], level: 4 };
+  displayVolume(72);
+  $('#ach b').textContent = '12/98';
+  tick();
+  addEventListener('message', event => {
+    if (event.source !== parent || !Number.isFinite(event.data?.scale)) return;
+    state.overlayScale = event.data.scale;
+    paintTheme(event.data.accent);
+    fit();
+  });
+} else {
+  refresh().then(() => {
+    $('#resume').focus();
+    prompts(!!state?.pads.length);
+    adjust();
+    loadAchievements();
+    requestAnimationFrame(poll);
+    setInterval(tick, 1000);
+    setInterval(refresh, 15000);
+    setInterval(loadAchievements, 60000);
+  });
+}

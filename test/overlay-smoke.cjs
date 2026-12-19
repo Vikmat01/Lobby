@@ -61,6 +61,8 @@ app.whenReady().then(async () => {
   const standard = await width();
   for (overlayScale of [70, 150, 100]) {
     await js('refresh()');
+    assert.equal(await js('document.body.getBoundingClientRect().bottom'), await js('innerHeight'));
+    assert.equal(await js('document.elementFromPoint(1, innerHeight - 1) === document.body'), true);
     assert.ok(Math.abs(await width() - standard * overlayScale / 100) < 1);
   }
   await key('Down');
