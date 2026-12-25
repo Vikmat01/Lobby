@@ -57,16 +57,21 @@ function create({ dir, getKey, getSteamId }) {
   }
 
   async function player(appid, c, force) {
-    if (!force && c.player && Date.now() - c.playerAt < PLAYER_TTL) return c.player;
-    const j = await get(`${API}/ISteamUserStats/GetPlayerAchievements/v1/?key=${encodeURIComponent(getKey())}&steamid=${getSteamId()}&appid=${appid}&l=russian`);
+    const steamId = getSteamId();
+    if (!force && c.playerId === steamId && c.player && Date.now() - c.playerAt < PLAYER_TTL) return c.player;
+    const j = await get(`${API}/ISteamUserStats/GetPlayerAchievements/v1/?key=${encodeURIComponent(getKey())}&steamid=${steamId}&appid=${appid}&l=russian`);
     const ps = j && j.playerstats;
-    if (!ps || ps.success === false) { c.player = {}; c.playerAt = Date.now(); return c.player; }
+    if (!ps || ps.success === false || !Array.isArray(ps.achievements)) {
+      throw new Error('Steam не вернул данные о достижениях игрока');
+    }
     const out = {};
     for (const a of ps.achievements || []) {
       if (a.achieved) out[a.apiname] = { t: (a.unlocktime || 0) * 1000 };
       // hidden achievements only reveal their text through the player's own list
       if (a.description) (c.text || (c.text = {}))[a.apiname] = a.description;
     }
+    if (steamId !== getSteamId()) throw new Error('Аккаунт Steam изменился');
+    c.playerId = steamId;
     c.player = out;
     c.playerAt = Date.now();
     return out;
@@ -95,13 +100,7 @@ function create({ dir, getKey, getSteamId }) {
 
   const summary = (d) => ({ t: d.total, u: d.unlocked, last: d.items.reduce((m, i) => Math.max(m, i.time), 0) });
 
-  // what got unlocked since `before` (a set of ids)
-  async function newSince(appid, before) {
-    const d = await forGame(appid, { force: true });
-    return { data: d, fresh: d.items.filter((i) => i.unlocked && !before.has(i.id)) };
-  }
-
-  return { forGame, summary, newSince, cached: (appid) => load(String(appid)) };
+  return { forGame, summary, cached: (appid) => load(String(appid)) };
 }
 
 module.exports = { create };

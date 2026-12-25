@@ -47,7 +47,7 @@ function create({ file, getGames }) {
     const id = `${kind}:${g.id}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
     if (kind === 'first') return { id, kind, gameId: g.id, name, target: 15, progress: 0, xp: 80 };
     if (kind === 'return') { const t = pick([20, 30, 40]); return { id, kind, gameId: g.id, name, target: t, progress: 0, xp: t * 3 }; }
-    if (kind === 'ach') return { id, kind, gameId: g.id, name, target: 1, progress: 0, xp: 120 };
+    if (kind === 'ach') return { id, kind, gameId: g.id, name, issuedAt: Date.now(), target: 1, progress: 0, xp: 120 };
     const t = pick([20, 30, 45, 60]);
     return { id, kind: 'play', gameId: g.id, name, target: t, progress: 0, xp: t * 2 };
   }
@@ -139,15 +139,18 @@ function create({ file, getGames }) {
     return events;
   }
 
-  function unlocked(gameId, count) {
+  function unlocked(gameId, lastUnlock) {
     ensureToday();
     const events = [];
     for (const c of s.challenges) {
-      if (c.done || c.gameId !== gameId || c.kind !== 'ach' || count <= 0) continue;
+      if (c.done || c.gameId !== gameId || c.kind !== 'ach') continue;
+      // Legacy daily challenges have no issue timestamp. Steam reports whole seconds.
+      const since = c.issuedAt ?? new Date().setHours(0, 0, 0, 0);
+      if (!lastUnlock || lastUnlock < Math.floor(since / 1000) * 1000 || lastUnlock > Date.now()) continue;
       c.progress = 1;
       award(c, events);
     }
-    save();
+    if (events.length) save();
     return events;
   }
 

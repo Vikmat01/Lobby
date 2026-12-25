@@ -285,7 +285,7 @@ async function epicArtFromGrid() {
 
 async function syncAll() {
   const r = await syncSteam();
-  const ew = await syncEpic();
+  const [ew] = await Promise.all([syncEpic(), refreshAchievementTasks(null, true)]);
   return { ...view(), warnings: [...r.warnings, ...ew], steamFound: r.steamFound, usedApi: r.usedApi };
 }
 
@@ -356,7 +356,7 @@ function endSession() {
   session = null;
   if (s.achTimer) clearInterval(s.achTimer);
   const g = library.games[s.gameId];
-  if (g && g.source === 'steam' && s.state === 'running' && s.achBefore) finishAchievements(g, s);
+  if (g && g.source === 'steam' && s.state === 'running' && s.achFresh) finishAchievements(g, s);
   let minutes = 0;
   if (g && s.state === 'running') {
     minutes = Math.round((Date.now() - s.start) / 60000);
@@ -435,9 +435,10 @@ const ach = achievements.create({
   getKey: () => settings.steamKey,
   getSteamId: () => (library.profile && library.profile.steamId) || '',
 });
-function storeSummary(g, data) {
+function storeSummary(g, data, untimedSince = 0) {
   g.ach = ach.summary(data);
   g.achAt = Date.now();
+  broNotify(bro.unlocked(g.id, Math.max(g.ach.last, untimedSince)));
 }
 async function achForGame(id, force) {
   const g = library.games[id];
@@ -460,7 +461,7 @@ function achSweep(force) {
     let error = null;
     send('ach-progress', { done, total: stale.length });
     await epic.pool(stale, 4, async (g) => {
-      try { storeSummary(g, await ach.forGame(g.appid)); } catch (e) { if (['PRIVATE', 'KEY', 'NOKEY'].includes(e.code)) error = { error: e.message, code: e.code }; }
+      try { storeSummary(g, await ach.forGame(g.appid, { force })); } catch (e) { if (['PRIVATE', 'KEY', 'NOKEY'].includes(e.code)) error = { error: e.message, code: e.code }; }
       done++;
       if (done % 5 === 0 || done === stale.length) send('ach-progress', { done, total: stale.length });
     });
@@ -475,32 +476,50 @@ function achSweep(force) {
   })().finally(() => { sweeping = null; });
   return sweeping;
 }
-// while a Steam game runs: remember what was unlocked at the start, check once a minute
-async function trackAchievements(s) {
+// Serialize the final read with any minute poll already in flight.
+async function readSessionAchievements(g, s) {
+  const data = await ach.forGame(g.appid, { force: true });
+  const unlocked = data.items.filter(item => item.unlocked);
+  const fresh = unlocked.filter(item => s.achBefore
+    ? !s.achBefore.has(item.id)
+    : item.time >= Math.floor(s.start / 1000) * 1000);
+  s.achBefore ??= new Set();
+  for (const item of unlocked) s.achBefore.add(item.id);
+  s.achFresh.push(...fresh);
+  s.achData = data;
+  storeSummary(g, data, fresh.some(item => !item.time) ? s.start : 0);
+  saveLibrary();
+}
+
+function trackAchievements(s) {
   const g = library.games[s.gameId];
   if (!g || g.source !== 'steam' || !settings.steamKey) return;
-  try {
-    const d = await ach.forGame(g.appid, { force: true });
-    if (!d.total || session !== s) return;
-    s.achBefore = new Set(d.items.filter((i) => i.unlocked).map((i) => i.id));
-    s.achFresh = [];
-    s.achTimer = setInterval(async () => {
-      try {
-        const r = await ach.newSince(g.appid, s.achBefore);
-        for (const f of r.fresh) { s.achBefore.add(f.id); s.achFresh.push(f); }
-      } catch { /* try again next minute */ }
-    }, 60e3);
-  } catch { /* no achievements for this game */ }
+  s.achFresh = [];
+  const poll = () => {
+    if (s.achPending) return;
+    s.achPending = readSessionAchievements(g, s)
+      .catch(() => {}) // A failed initial read must not disable later checks.
+      .finally(() => { s.achPending = null; });
+  };
+  s.achTimer = setInterval(poll, 60e3);
+  poll();
 }
+
+async function refreshAchievementTasks(id, includeRunning = false) {
+  if (!settings.steamKey) return;
+  for (const c of bro.view().challenges) {
+    if (c.kind === 'ach' && !c.done && (!id || id === c.gameId) && (includeRunning || session?.gameId !== c.gameId)) {
+      await achForGame(c.gameId, true);
+    }
+  }
+}
+
 async function finishAchievements(g, s) {
-  try {
-    const r = await ach.newSince(g.appid, s.achBefore);
-    const fresh = [...s.achFresh, ...r.fresh];
-    storeSummary(g, r.data);
-    saveLibrary();
-    if (fresh.length) send('ach-new', { gameId: g.id, items: fresh, data: r.data, library: view() });
-    if (fresh.length) setTimeout(() => broNotify(bro.unlocked(g.id, fresh.length)), 2500);
-  } catch { /* offline: next sweep catches up */ }
+  await s.achPending;
+  try { await readSessionAchievements(g, s); } catch { /* retain earlier successful reads */ }
+  if (s.achFresh.length) send('ach-new', { gameId: g.id, items: s.achFresh, data: s.achData, library: view() });
+  // Steam can publish the unlock after the game process exits.
+  setTimeout(() => refreshAchievementTasks(g.id), 60e3).unref();
 }
 
 async function launch(id) {
@@ -1106,6 +1125,7 @@ if (!app.requestSingleInstanceLock()) {
     setInterval(pollBattery, 20000);
     setInterval(() => { if (bro.ensureToday()) send('bro', { state: bro.view(), newDay: true }); }, 10 * 60e3);
     setTimeout(pollBattery, 3000);
+    setInterval(refreshAchievementTasks, 10 * 60e3);
     ipcMain.handle('pad:battery', () => guide.batteries());
     if (steam.IS_WIN) {
       setTimeout(() => { if (settings.autoUpdate) checkUpdate(false); }, 12000);

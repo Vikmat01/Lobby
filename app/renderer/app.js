@@ -2212,6 +2212,7 @@ function broCelebrate(ev) {
   if (lv) { sound('launch'); setTimeout(() => sound('done'), 450); if (got.length) setTimeout(() => sound('reward'), 900); } else sound('done');
 }
 api.onBro((d) => {
+  if (d.events?.some(e => e.challenge.kind === 'ach') && S.trophies) S.trophies.at = 0;
   if (d.state) S.bro = d.state;
   try { localStorage.setItem('lvlSeen', String(unlockLv())); } catch { /* ignore */ }
   renderLevel();
