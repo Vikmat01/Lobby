@@ -97,4 +97,20 @@ function batteries() {
   return out;
 }
 
-module.exports = { watch, forceForeground, batteries, available: () => !!init() };
+// Chromium stops supplying Gamepad API input when the overlay is inactive.
+function navigation() {
+  const a = init(), down = new Set();
+  if (a) for (let i = 0; i < 4; i++) {
+    const st = a.read(i);
+    if (!st) continue;
+    if (st.buttons & 0x1000) down.add('select');
+    if (st.buttons & 0x2000) down.add('back');
+    if (st.buttons & 1 || st.ly > 18000) down.add('up');
+    else if (st.buttons & 2 || st.ly < -18000) down.add('down');
+    else if (st.buttons & 4 || st.lx < -18000) down.add('left');
+    else if (st.buttons & 8 || st.lx > 18000) down.add('right');
+  }
+  return [...down];
+}
+
+module.exports = { navigation, watch, forceForeground, batteries, available: () => !!init() };

@@ -1,6 +1,6 @@
 // Run separately with Electron from the repository root. No real games or audio devices required.
 'use strict';
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, globalShortcut } = require('electron');
 const assert = require('node:assert/strict');
 const windows = require('../app/src/overlay-windows');
 const guide = require('../app/src/guide');
@@ -9,8 +9,12 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 let overlayScale;
 let volume = 65, media = '', closed = 0, canClose = true;
 guide.batteries = () => [{ level: 2, wired: false }];
-guide.forceForeground = () => {};
+let exclusive = false, foreground = true, presses = [], activations = 0;
+guide.forceForeground = () => { activations++; };
+guide.navigation = () => presses;
 windows.create = () => ({
+  fullscreen: () => exclusive ? 123 : null,
+  stillForeground: hwnd => hwnd === 123 && foreground,
   capture: () => canClose ? { pid: 123 } : null,
   restore: () => {},
   requestClose: () => ++closed,
@@ -122,6 +126,32 @@ app.whenReady().then(async () => {
   overlay.toggle();
   await wait(300);
   assert.equal(BrowserWindow.getAllWindows().length, 0);
+  exclusive = canClose = true;
+  const before = activations;
+  const bindings = new Map();
+  const { register, unregister } = globalShortcut;
+  globalShortcut.register = (key, fn) => {
+    if (key === 'Left') return false; // already taken by another app
+    bindings.set(key, fn);
+    return true;
+  };
+  globalShortcut.unregister = key => assert.ok(bindings.delete(key));
+  const third = await openPanel();
+  await wait(300);
+  assert.equal(activations, before);
+  assert.equal(await third.js('state.inactive'), true);
+  presses = ['down'];
+  await wait(150);
+  presses = [];
+  assert.equal(await third.js('document.activeElement.id'), 'volume');
+  bindings.get('Enter')();
+  await wait(150);
+  assert.match(await third.body(), /Громкость ·/);
+  foreground = false;
+  await wait(400);
+  assert.ok(third.window.isDestroyed());
+  assert.equal(bindings.size, 0);
+  Object.assign(globalShortcut, { register, unregister });
   overlay.stop();
   assert.equal(overlay.toggle(), false);
   console.log('Overlay smoke passed');

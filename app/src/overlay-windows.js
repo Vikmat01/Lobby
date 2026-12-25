@@ -20,6 +20,8 @@ function create() {
   const user = k.load('user32.dll');
   const kernel = k.load('kernel32.dll');
   const foreground = user.func('void * __stdcall GetForegroundWindow()');
+  const shell = k.load('shell32.dll');
+  const queryState = shell.func('int32 __stdcall SHQueryUserNotificationState(_Out_ int32 *state)');
   const owner = user.func('uint32 __stdcall GetWindowThreadProcessId(void *hwnd, _Out_ uint32 *pid)');
   const post = user.func('int __stdcall PostMessageW(void *hwnd, uint32 msg, uintptr_t w, intptr_t l)');
   const focus = user.func('int __stdcall SetForegroundWindow(void *hwnd)');
@@ -51,6 +53,15 @@ function create() {
   }
   let audio;
   return {
+    fullscreen() {
+      const state = [0];
+      // QUNS_RUNNING_D3D_FULL_SCREEN also covers exclusive games we cannot inspect.
+      return queryState(state) === 0 && state[0] === 3 ? foreground() : null;
+    },
+    stillForeground(hwnd) {
+      const current = foreground();
+      return !!current && k.address(current) === k.address(hwnd);
+    },
     capture(target) {
       const game = inspect(foreground());
       return game && matchesGame(game.image, target) ? game : null;

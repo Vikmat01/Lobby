@@ -188,6 +188,17 @@ addEventListener('keydown', e => {
   if (!e.repeat || e.key.startsWith('Arrow')) navigate(keys[e.key]);
 });
 let previous = new Set(), repeatAt = 0, armed = false;
+function handlePad(down, t) {
+  if (!down.size) armed = true;
+  if (armed) for (const key of down) {
+    if (previous.has(key) && (key === 'select' || key === 'back' || t < repeatAt)) continue;
+    if (!padMode) prompts(true);
+    navigate(key);
+    repeatAt = t + (previous.has(key) ? 110 : 400);
+    break;
+  }
+  previous = down;
+}
 function poll(t) {
   if (!document.hasFocus()) { armed = false; previous.clear(); }
   else {
@@ -202,15 +213,7 @@ function poll(t) {
       else if (pressed(14) || pad.axes[0] < -.55) down.add('left');
       else if (pressed(15) || pad.axes[0] > .55) down.add('right');
     }
-    if (!down.size) armed = true;
-    if (armed) for (const key of down) {
-      if (previous.has(key) && (key === 'select' || key === 'back' || t < repeatAt)) continue;
-      if (!padMode) prompts(true);
-      navigate(key);
-      repeatAt = t + (previous.has(key) ? 110 : 400);
-      break;
-    }
-    previous = down;
+    handlePad(down, t);
   }
   requestAnimationFrame(poll);
 }
@@ -259,7 +262,10 @@ if (window.parent !== window && location.search === '?preview') {
     prompts(!!state?.pads.length);
     adjust();
     loadAchievements();
-    requestAnimationFrame(poll);
+    if (state?.inactive) {
+      window.overlay.onKey(key => { prompts(false); navigate(key); });
+      window.overlay.onPad(keys => handlePad(new Set(keys), performance.now()));
+    } else requestAnimationFrame(poll);
     setInterval(tick, 1000);
     setInterval(refresh, 15000);
     setInterval(loadAchievements, 60000);

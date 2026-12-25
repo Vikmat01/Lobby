@@ -45,17 +45,19 @@ function create({ snapshot, achievements, onShortcutError }) {
     if (!active) return false;
     if (panel) { dismiss(true); return true; }
     try { native ||= require('./overlay-windows').create(); } catch { /* no native controls */ }
+    const fullscreen = native?.fullscreen?.();
     let game;
     try { game = native?.capture(active.target); } catch { /* never close an unidentified window */ }
     const display = screen.getDisplayNearestPoint(game?.point
       ? screen.screenToDipPoint(game.point) : screen.getCursorScreenPoint());
     const w = new BrowserWindow({
       ...display.bounds, show: false, frame: false, transparent: true, backgroundColor: '#00000000',
-      resizable: false, skipTaskbar: true, hasShadow: false, fullscreenable: process.platform === 'win32',
-      webPreferences: { preload: path.join(__dirname, 'overlay-preload.js'), sandbox: true, contextIsolation: true },
+      focusable: !fullscreen, resizable: false, skipTaskbar: true, hasShadow: false, fullscreenable: !fullscreen && process.platform === 'win32',
+      webPreferences: { backgroundThrottling: !fullscreen, preload: path.join(__dirname, 'overlay-preload.js'), sandbox: true, contextIsolation: true },
     });
     panel = w;
     w.game = game;
+    w.inactive = !!fullscreen;
     w.setAlwaysOnTop(true, 'screen-saver');
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', e => e.preventDefault());
@@ -64,6 +66,29 @@ function create({ snapshot, achievements, onShortcutError }) {
     w.webContents.once('render-process-gone', () => { if (!w.isDestroyed()) w.destroy(); });
     w.once('ready-to-show', () => {
       if (panel !== w || w.closing) return;
+      if (fullscreen) {
+        if (!native.stillForeground(fullscreen)) return w.destroy();
+        w.setBounds(display.bounds);
+        w.showInactive();
+        const shortcuts = [];
+        const keys = { Up: 'up', Down: 'down', Left: 'left', Right: 'right', Enter: 'select', Escape: 'back' };
+        for (const [key, command] of Object.entries(keys)) {
+          if (globalShortcut.register(key, () => {
+            if (!w.closing && native.stillForeground(fullscreen)) w.webContents.send('overlay:key', command);
+          })) shortcuts.push(key);
+        }
+        // An inactive window never gets a blur event on Alt+Tab.
+        const timer = setInterval(() => {
+          if (w.closing) return;
+          if (!native.stillForeground(fullscreen)) return dismiss(false);
+          w.webContents.send('overlay:pad', guide.navigation());
+        }, 50);
+        w.once('closed', () => {
+          clearInterval(timer);
+          for (const key of shortcuts) globalShortcut.unregister(key);
+        });
+        return;
+      }
       // Windows can constrain a frameless window to the work area (above the taskbar).
       if (process.platform === 'win32') {
         w.setBounds(display.bounds);
@@ -86,7 +111,7 @@ function create({ snapshot, achievements, onShortcutError }) {
     const w = panel;
     if (!active || !w || w.closing || event.sender !== w.webContents || event.senderFrame !== w.webContents.mainFrame) return null;
     switch (action) {
-      case 'state': return { ...snapshot(active.session), canClose: !!w.game, media: !!native, pads: guide.batteries() };
+      case 'state': return { ...snapshot(active.session), inactive: w.inactive, canClose: !!w.game, media: !!native, pads: guide.batteries() };
       case 'back': dismiss(true); return true;
       case 'achievements': return achievements(active.session.gameId);
       case 'volume':
